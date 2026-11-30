@@ -539,9 +539,11 @@
     if (m.partial) return { ...out, stato: "parziale" };
     if (!m.in_progress) return { ...out, stato: m.saldo >= goal ? "raggiunto" : "mancato" };
     const extra = (m.previsione?.speso ?? m.speso) - m.speso;
-    const expected = m.saldo - extra, left = m.saldo - goal, days = Math.max(m.previsione?.giorni_rimasti || 0, 0);
-    return { ...out, stato: expected >= goal ? "in_linea" : left > 0 ? "a_rischio" : "difficile", previsto: expected, spese_previste: extra,
-      spendibile: Math.max(left, 0), al_giorno: left > 0 && days ? left / days : null, giorni: days };
+    // come data._goal: spendibile = sopra l'obiettivo − spese fisse in arrivo, diviso i giorni rimasti compreso oggi
+    const expected = m.saldo - extra, over = m.saldo - goal, fixed = m.previsione?.fisse || 0, left = over - fixed;
+    const days = Math.max(m.previsione?.giorni_rimasti || 0, 0) + 1;
+    return { ...out, stato: expected >= goal ? "in_linea" : over > 0 ? "a_rischio" : "difficile", previsto: expected, spese_previste: extra,
+      spendibile: Math.max(left, 0), al_giorno: left > 0 ? left / days : null, giorni: days, fisse: fixed, oltre: left < 0 ? -left : null };
   }
   function budgetAmount(value) {
     if (value == null || String(value).trim() === "") return null;

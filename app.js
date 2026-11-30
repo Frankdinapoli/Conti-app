@@ -551,7 +551,9 @@ function renderGoal(m) {
   const neg = g.previsto != null && g.previsto < 0;
   const endTxt = neg ? `saresti in rosso di ≈\u00a0${EUR0.format(-g.previsto)}` : `metteresti da parte ≈\u00a0${EUR0.format(g.previsto ?? 0)}`;
   const endShort = neg ? `in rosso di ≈\u00a0${EUR0.format(-g.previsto)}` : `≈\u00a0${EUR0.format(g.previsto ?? 0)}`;
-  const limit = `Per restare sopra ${EUR0.format(g.importo)} puoi spendere al massimo ${EUR0.format(g.spendibile)}` + (g.al_giorno != null ? `, circa ${EUR0.format(g.al_giorno)} al giorno.` : ".");
+  const limit = `Per restare sopra ${EUR0.format(g.importo)} puoi spendere al massimo ${EUR0.format(g.spendibile)}`
+    + (g.fisse > 0.005 ? ` oltre alle spese fisse in arrivo (${EUR0.format(g.fisse)})` : "")
+    + (g.al_giorno != null ? `, circa ${EUR0.format(g.al_giorno)} al giorno.` : ".");
   const texts = {
     in_linea: `Anche se ${when} spendi come nei mesi scorsi (≈ ${EUR0.format(prev)}), a fine mese ${endTxt}.`,
     a_rischio: `Oggi sei sopra l'obiettivo, ma se ${when} spendi come nei mesi scorsi (≈ ${EUR0.format(prev)}) a fine mese ${endTxt}. ${limit}`,
@@ -1722,28 +1724,25 @@ function renderWorthChart(w) {
 // budget del mese in corso − speso − spese fisse ancora in arrivo (affitto, abbonamenti, addebito Amex),
 // diviso per i giorni rimasti compreso oggi. Solo da mostrare.
 function renderDaily() {
+  // Quanto puoi spendere al giorno restando sopra l'obiettivo di risparmio del mese (richiesta dell'utente 30/11/2026):
+  // (messo da parte − obiettivo − spese fisse ancora in arrivo) ÷ giorni rimasti compreso oggi, da data._goal.
   const box = $("daily"), note = $("daily-note");
   const now = new Date();
   const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const m = (state.data.mesi || []).find((x) => x.in_progress && x.key === key);  // dati di un mese passato: niente
-  const list = (m?.budget || []).filter((b) => b.budget > 0);
-  box.hidden = note.hidden = !list.length;
-  if (!list.length) return;
-  const sum = (k) => list.reduce((a, b) => a + (Number(b[k]) || 0), 0);
-  const total = sum("budget"), spent = sum("speso"), coming = sum("in_arrivo");
-  const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-  const days = end.getDate() - now.getDate() + 1;
-  const left = total - spent - coming;
-  const per = left > 0 ? left / days : 0;
+  const g = m?.obiettivo;
+  const show = !!g && g.stato !== "parziale" && g.importo > 0;
+  box.hidden = note.hidden = !show;
+  if (!show) return;
+  const left = g.spendibile ?? 0, fixed = g.fisse ?? 0;
   box.replaceChildren(h("div", { class: "internal-row daily-row" },
     h("span", { text: "Puoi spendere al giorno" }),
-    h("strong", { class: left > 0 ? "daily-val" : "daily-val over", text: left > 0 ? `${EUR0.format(Math.floor(per))}` : "0 €" })));
-  const month = now.toLocaleDateString("it-IT", { month: "long" });
+    h("strong", { class: left > 0 ? "daily-val" : "daily-val over", text: left > 0 ? EUR0.format(Math.floor(g.al_giorno)) : "0 €" })));
+  const days = g.giorni === 1 ? "oggi" : `i prossimi ${g.giorni} giorni, oggi compreso`;
+  const fixedTxt = fixed > 0.005 ? `, già tolti ${fmt(fixed)} di spese fisse in arrivo` : "";
   note.textContent = left > 0
-    ? `Per restare nei budget di ${month}: ${fmt(left)} per ${days === 1 ? "oggi" : `${days} giorni`}`
-      + (coming > 0.005 ? `, già tolti ${fmt(coming)} di spese fisse in arrivo.` : ".")
-    : `Budget di ${month} già usati` + (coming > 0.005 ? `, contando ${fmt(coming)} di spese fisse in arrivo` : "")
-      + `: oltre di ${fmt(-left)}.`;
+    ? `Per restare sopra l'obiettivo di risparmio di ${EUR0.format(g.importo)}: ${fmt(left)} per ${days}${fixedTxt}.`
+    : `Sei già sotto l'obiettivo di risparmio di ${EUR0.format(g.importo)}` + (g.oltre ? ` di ${fmt(g.oltre)}` : "") + `${fixedTxt}.`;
 }
 
 // ── American Express: dettaglio degli addebiti ──────────────────────────
